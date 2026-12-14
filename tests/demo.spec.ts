@@ -94,6 +94,35 @@ test('runs the live 3D presenter flow, changes forecasts, undoes placement and p
   expect(errors).toEqual([])
 })
 
+test('shows all model inputs for the current prediction', async ({ page }) => {
+  await staticOnly(page)
+  await page.goto('/')
+  const trigger = page.getByRole('button', { name: 'View model inputs' })
+  await expect(trigger).toBeHidden()
+  await page.getByRole('button', { name: 'Next · Predict' }).click()
+  await trigger.click()
+
+  const dialog = page.getByRole('dialog', { name: 'Prediction inputs' })
+  const value = (feature: string) => dialog.getByRole('rowheader', { name: feature, exact: true }).locator('..').locator('code')
+  await expect(dialog.locator('tbody tr')).toHaveCount(21)
+  await expect(dialog).toContainText('Dubai Electronics Trading · 3.2 days estimated dwell')
+  await expect(value('Congestion')).toHaveText('0.12')
+  await expect(value('Seasonal window')).toHaveText('6')
+  await expect(value('Priority')).toHaveText('1')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toBeFocused()
+
+  await page.getByLabel('Simulation date').fill('2026-03-10')
+  await page.getByRole('combobox', { name: 'Handling priority' }).selectOption('2')
+  await trigger.click()
+  await expect(dialog.locator('tbody tr')).toHaveCount(21)
+  await expect(value('Seasonal window')).toHaveText('1')
+  await expect(value('Priority')).toHaveText('2')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toBeHidden()
+})
+
 test('validates manual rack coordinates, applies priority to the prediction and stores the override', async ({ page }, info) => {
   const { external,errors } = await staticOnly(page)
   await page.emulateMedia({ reducedMotion:'reduce' })

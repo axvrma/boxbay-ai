@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Box, CalendarDays, ChevronDown, CircleHelp, Clock3, Factory, Gauge,
   Maximize, Minimize, RotateCcw, Settings2, Sparkles, Zap } from 'lucide-react'
 import { useStore } from 'zustand'
@@ -36,6 +36,61 @@ function PredictionCard({ prediction, previous }: { prediction: Prediction; prev
     <p className="pickup-label">Expected pickup · {formatDubai(prediction.pickup)}</p>
     <div className="prediction-meta"><span className="chip blue">{prediction.category} mover</span><span>{prediction.event}</span></div>
     {previous && previous.days !== prediction.days && <p className="impact-change">Prior conditions {previous.days.toFixed(2)} d · {signed(prediction.days - previous.days, 2)} d</p>}
+  </>
+}
+
+const inputDescriptions: Partial<Record<string, (input: number, data: DemoData) => string | undefined>> = {
+  'Receiver dwell': () => 'Days',
+  'Receiver profile': (input, data) => data.receivers[input]?.name ?? 'Unknown vendor',
+  Commodity: (input, data) => data.commodities[input],
+  'Trade lane': (input, data) => [data.ports[input], data.destinations[input]].filter(Boolean).join(' → '),
+  'Container size': () => 'Feet',
+  'Gross weight': () => 'Tonnes',
+  'Handling type': (input) => ['Dry', 'Refrigerated', 'Hazardous'][input],
+  Priority: (input) => ['Standard', 'Elevated', 'Urgent'][input],
+  'Customs clearance': (input) => ['Customs-ready', 'Customs review'][input],
+  Month: (input) => new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2000, input - 1)),
+  'Day of week': (input) => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][input],
+  'Seasonal window': (input, data) => data.eventNames[input],
+}
+
+function PredictionInputs({ prediction, features, data, vendor }: {
+  prediction: Prediction; features: readonly string[]; data: DemoData; vendor: string
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  const [showInputs, setShowInputs] = useState(false)
+  const inputs = new Map(prediction.sensitivity.map(({ feature, input }) => [feature, input]))
+
+  return <>
+    <button type="button" className="button prediction-inputs-trigger" aria-haspopup="dialog" onClick={() => {
+      dialog.current?.showModal()
+      setShowInputs(true)
+    }}>View model inputs</button>
+    <dialog ref={dialog} className="prediction-inputs-dialog" aria-labelledby={titleId} onClose={() => setShowInputs(false)}>
+      <header className="prediction-inputs-header">
+        <div>
+          <h2 id={titleId}>Prediction inputs</h2>
+          <p>{vendor} · {prediction.days.toFixed(1)} days estimated dwell</p>
+        </div>
+        <button type="button" className="button" onClick={() => dialog.current?.close()}>Close</button>
+      </header>
+      {showInputs && <div className="prediction-inputs-scroll" role="region" aria-label="Model input values" tabIndex={0}>
+        <table>
+          <thead><tr><th scope="col">Parameter</th><th scope="col">Model value</th></tr></thead>
+          <tbody>
+            {features.map((feature) => {
+              const input = inputs.get(feature)
+              const description = input === undefined ? undefined : inputDescriptions[feature]?.(input, data)
+              return <tr key={feature}>
+                <th scope="row">{feature}</th>
+                <td><code>{input ?? '—'}</code>{description && <small>{description}</small>}</td>
+              </tr>
+            })}
+          </tbody>
+        </table>
+      </div>}
+    </dialog>
   </>
 }
 
@@ -348,7 +403,10 @@ export default function Demo({ data, bundle }: { data: DemoData; bundle: Bundle 
           </section>}
           {withPrediction && state.decision && <>
             <section className="side-section prediction-section">
-              <div className="section-heading"><Sparkles size={17}/><h2>AI prediction</h2></div>
+              <div className="section-heading"><Sparkles size={17}/><h2>AI prediction</h2>
+                <PredictionInputs prediction={state.decision.prediction} features={bundle.models.dwell.features}
+                  data={data} vendor={vendor}/>
+              </div>
               {state.step === 'predicted' && <p className="vendor-name">Vendor · <strong>{vendor}</strong></p>}
               <PredictionCard prediction={state.decision.prediction} previous={state.comparison}/>
             </section>
