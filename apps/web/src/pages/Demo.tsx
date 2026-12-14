@@ -1,16 +1,17 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Box, CalendarDays, ChevronDown, CircleHelp, Clock3, Factory, Gauge, Info,
   Maximize, Minimize, RotateCcw, Settings2, Sparkles, Zap } from 'lucide-react'
 import { useStore } from 'zustand'
 import { dubaiDate, formatDubai } from '../intelligence/inference'
 import type { Bundle, Prediction } from '../intelligence/inference'
 import { changeConditions, conditions, evaluate, incomingCargo, initialize, makePickup, nextCompatiblePickup,
-  occupied, partialPickup, partialPlacement, placementRestriction, projectedRetrieval, setSlotRestriction } from '../simulation/engine'
-import type { Plan, State, Stored } from '../simulation/engine'
+  occupied, partialPickup, partialPlacement, placementRestriction, placementWeights, projectedRetrieval, setSlotRestriction } from '../simulation/engine'
+import type { Decision, Plan, Ranking, State, Stored } from '../simulation/engine'
 import { cost, movement } from '../simulation/physics'
 import type { Leg } from '../simulation/physics'
 import { createSession } from '../simulation/session'
-import type { DemoData, Operating, Rack, Rates, Slot } from '../simulation/types'
+import type { Cargo, DemoData, Operating, Rack, Rates, Slot } from '../simulation/types'
 import type { Animation, Camera } from '../three/FacilityView'
 
 const View = lazy(() => import('../three/FacilityView'))
@@ -123,81 +124,188 @@ function InputTooltip({ feature, explanation }: { feature: string; explanation: 
   </span>
 }
 
-function PredictionInputs({ prediction, features, data, vendor }: {
-  prediction: Prediction; features: readonly string[]; data: DemoData; vendor: string
+function InputDetailsDialog({ triggerLabel, title, description, children }: {
+  triggerLabel: string; title: string; description: string; children: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const [showInputs, setShowInputs] = useState(false)
-  const inputs = new Map(prediction.sensitivity.map(({ feature, input }) => [feature, input]))
-  const [strongest] = prediction.sensitivity
-  const largestImpact = strongest && Math.abs(strongest.days) >= .005 ? strongest : undefined
 
   return <>
     <button type="button" className="button prediction-inputs-trigger" aria-haspopup="dialog" onClick={() => {
       dialog.current?.showModal()
       setShowInputs(true)
-    }}>View model inputs</button>
+    }}>{triggerLabel}</button>
     <dialog ref={dialog} className="prediction-inputs-dialog" aria-labelledby={titleId} onClose={() => setShowInputs(false)}>
       <header className="prediction-inputs-header">
         <div>
-          <h2 id={titleId}>Prediction inputs</h2>
-          <p>{vendor} · {prediction.days.toFixed(1)} days estimated dwell</p>
+          <h2 id={titleId}>{title}</h2>
+          <p>{description}</p>
         </div>
         <button type="button" className="button" onClick={() => dialog.current?.close()}>Close</button>
       </header>
-      {showInputs && <>
-        <div className="prediction-input-impact">
-          {largestImpact ? <>
-            <p><strong>Largest impact</strong> <span>{largestImpact.feature} · {signed(largestImpact.days, 2)} days</span></p>
-            <p>Compared with this input’s training median, with every other value held fixed.</p>
-          </> : <p>No individual input materially changed the estimate compared with its training median.</p>}
-        </div>
-        <div className="prediction-inputs-scroll" role="region" aria-label="Model input values" tabIndex={0} onScroll={(event) => {
-          const area = event.currentTarget
-          const tip = area.querySelector<HTMLElement>(':popover-open')
-          const trigger = tip?.previousElementSibling
-          if (!tip || !trigger) return
-          const bounds = area.getBoundingClientRect()
-          const anchor = trigger.getBoundingClientRect()
-          if (anchor.top < bounds.top || anchor.bottom > bounds.bottom) tip.hidePopover()
-          else positionInputTooltip(tip, trigger)
-        }}>
-          <div className="prediction-input-columns" aria-hidden="true"><span>Parameter</span><span>Model value</span></div>
-          {inputGroups.map(({ label, start, end }) => {
-            const group = features.slice(start, end)
-            return <details key={label} className="prediction-input-group" open>
-              <summary>
-                <ChevronDown size={15} aria-hidden="true"/>
-                <span>{label}</span>
-                <small>{group.length} inputs</small>
-              </summary>
-              <table aria-label={`${label} inputs`}>
-                <colgroup><col/><col/></colgroup>
-                <thead><tr><th scope="col">Parameter</th><th scope="col">Model value</th></tr></thead>
-                <tbody>
-                  {group.map((feature) => {
-                    const input = inputs.get(feature)
-                    const description = input === undefined ? undefined : inputDescriptions[feature]?.(input, data)
-                    const explanation = inputHelp[feature]
-                    return <tr key={feature} data-largest-impact={feature === largestImpact?.feature}>
-                      <th scope="row" aria-label={feature}>
-                        <div className="prediction-parameter">
-                          <span>{feature}</span>
-                          {explanation && <InputTooltip feature={feature} explanation={explanation}/>}
-                        </div>
-                      </th>
-                      <td><code>{input ?? '—'}</code>{description && <small>{description}</small>}</td>
-                    </tr>
-                  })}
-                </tbody>
-              </table>
-            </details>
-          })}
-        </div>
-      </>}
+      {showInputs && children}
     </dialog>
   </>
+}
+
+function InputValues({ label, valueLabel, children }: { label: string; valueLabel: string; children: ReactNode }) {
+  return <div className="prediction-inputs-scroll" role="region" aria-label={label} tabIndex={0} onScroll={(event) => {
+    const area = event.currentTarget
+    const tip = area.querySelector<HTMLElement>(':popover-open')
+    const trigger = tip?.previousElementSibling
+    if (!tip || !trigger) return
+    const bounds = area.getBoundingClientRect()
+    const anchor = trigger.getBoundingClientRect()
+    if (anchor.top < bounds.top || anchor.bottom > bounds.bottom) tip.hidePopover()
+    else positionInputTooltip(tip, trigger)
+  }}>
+    <div className="prediction-input-columns" aria-hidden="true"><span>Parameter</span><span>{valueLabel}</span></div>
+    {children}
+  </div>
+}
+
+type InputRow = {
+  label: string; value: number | string; detail?: string; explanation?: string; highlighted?: boolean
+}
+
+function InputGroup({ label, rows, itemLabel = 'inputs', valueLabel = 'Model value', note }: {
+  label: string; rows: InputRow[]; itemLabel?: string; valueLabel?: string; note?: string
+}) {
+  return <details className="prediction-input-group" open>
+    <summary>
+      <ChevronDown size={15} aria-hidden="true"/>
+      <span>{label}</span>
+      <small>{rows.length} {itemLabel}</small>
+    </summary>
+    {note && <p className="prediction-input-note">{note}</p>}
+    <table aria-label={`${label} ${itemLabel}`}>
+      <colgroup><col/><col/></colgroup>
+      <thead><tr><th scope="col">Parameter</th><th scope="col">{valueLabel}</th></tr></thead>
+      <tbody>
+        {rows.map(({ label: feature, value, detail, explanation, highlighted }) =>
+          <tr key={feature} data-largest-impact={highlighted}>
+            <th scope="row" aria-label={feature}>
+              <div className="prediction-parameter">
+                <span>{feature}</span>
+                {explanation && <InputTooltip feature={feature} explanation={explanation}/>}
+              </div>
+            </th>
+            <td><code>{value}</code>{detail && <small>{detail}</small>}</td>
+          </tr>)}
+      </tbody>
+    </table>
+  </details>
+}
+
+function PredictionInputs({ prediction, features, data, vendor }: {
+  prediction: Prediction; features: readonly string[]; data: DemoData; vendor: string
+}) {
+  const inputs = new Map(prediction.sensitivity.map(({ feature, input }) => [feature, input]))
+  const [strongest] = prediction.sensitivity
+  const largestImpact = strongest && Math.abs(strongest.days) >= .005 ? strongest : undefined
+
+  return <InputDetailsDialog triggerLabel="View model inputs" title="Prediction inputs"
+    description={`${vendor} · ${prediction.days.toFixed(1)} days estimated dwell`}>
+    <div className="prediction-input-impact">
+      {largestImpact ? <>
+        <p><strong>Largest impact</strong> <span>{largestImpact.feature} · {signed(largestImpact.days, 2)} days</span></p>
+        <p>Compared with this input’s training median, with every other value held fixed.</p>
+      </> : <p>No individual input materially changed the estimate compared with its training median.</p>}
+    </div>
+    <InputValues label="Model input values" valueLabel="Model value">
+      {inputGroups.map(({ label, start, end }) => <InputGroup key={label} label={label}
+        rows={features.slice(start, end).map((feature) => {
+          const input = inputs.get(feature)
+          return { label: feature, value: input ?? '—', detail: input === undefined ? undefined : inputDescriptions[feature]?.(input, data),
+            explanation: inputHelp[feature], highlighted: feature === largestImpact?.feature }
+        })}/>)}
+    </InputValues>
+  </InputDetailsDialog>
+}
+
+const eligibilityChecks = [
+  ['Occupied', 'A container already occupies this cell.'],
+  ['Restricted cell', 'The cell is marked out of service.'],
+  ['Rack crane unavailable', 'The current crane setup cannot reach the rack.'],
+  ['Container size', 'The cell must support the container’s 20-foot or 40-foot length.'],
+  ['Weight limit', 'The gross weight must fit both the cell limit and the handling limit for this container size.'],
+  ['Reefer power required', 'Refrigerated containers need a powered cell.'],
+  ['Hazardous segregation', 'Hazardous cargo requires a designated cell. These cells are reserved for hazardous cargo.'],
+  ['Reserved for urgent cargo', 'Only urgent cargo can use these reserved cells.'],
+] as const
+
+const scoreFactors = [
+  { key: 'retrieval', label: 'Retrieval', explanation: 'Favors shorter, less energy-intensive pickups. Urgent containers place more weight on retrieval.' },
+  { key: 'placement', label: 'Placement', explanation: 'Favors shorter crane and pallet travel and lower energy use during storage.' },
+  { key: 'capacity', label: 'Capacity', explanation: 'As inbound demand rises, the engine protects close bays for urgent cargo and powered cells for refrigerated cargo.' },
+  { key: 'workload', label: 'Rack workload', explanation: 'Adds a penalty to racks that have handled a larger share of moves so far.' },
+  { key: 'sla', label: 'Pickup service risk', explanation: 'Penalizes long retrievals more heavily when pickup urgency is high.' },
+] as const
+
+const percentage = (value: number) => `${(100 * value).toFixed(0)}%`
+const priorityLabels = ['Standard', 'Elevated', 'Urgent']
+const handlingLabelsByType = { dry: 'Dry', reefer: 'Refrigerated', hazard: 'Hazardous' }
+
+function PlacementInputs({ decision, cargo, choice }: { decision: Decision; cargo: Cargo; choice: Ranking | undefined }) {
+  const recommended = decision.choices[0]
+  const explained = choice ?? recommended
+  const largestContribution = explained && explained.score > 0
+    ? scoreFactors.reduce((largest, factor) => explained.components[factor.key] > explained.components[largest.key] ? factor : largest)
+    : undefined
+  const description = explained
+    ? `${explained === recommended ? 'Recommended slot' : 'Custom slot'} · ${slotLabel(explained.slot)}`
+    : 'No compatible slot'
+  const ruledOut = Object.values(decision.rejected).reduce((count, rejected) => count + rejected, 0)
+  const { priority, truckCapacity, urgency, rackMoves, totalMoves } = decision.rankingInputs
+  const { arrivals, week, pressure } = decision.forecast
+  const forecastRows: InputRow[] = [
+    { label: 'Predicted dwell', value: `${decision.prediction.days.toFixed(2)} days`,
+      explanation: 'Expected time from arrival to pickup. A shorter stay makes quick retrieval more important.' },
+    { label: 'Handling priority', value: priorityLabels[priority] ?? priority,
+      explanation: 'Higher handling priority raises pickup urgency and can unlock urgent-only cells.' },
+    { label: 'Truck pickup capacity', value: percentage(truckCapacity),
+      explanation: 'When fewer truck pickup resources are available, the engine puts more emphasis on quick access.' },
+    { label: 'Pickup urgency', value: percentage(urgency),
+      explanation: 'Combines predicted dwell, handling priority and truck pickup capacity to adjust retrieval, capacity and service risk.' },
+    { label: 'Next 24-hour arrivals', value: arrivals.toFixed(1), detail: 'containers',
+      explanation: 'The short-term arrival forecast contributes to how much capacity the engine preserves.' },
+    { label: 'Next 7-day arrivals', value: week.toFixed(1), detail: 'containers',
+      explanation: 'The seven-day arrival forecast adds a longer-term demand signal to the capacity score.' },
+    { label: 'Inbound demand pressure', value: percentage(pressure),
+      explanation: 'Combines the arrival forecasts relative to facility capacity. Higher pressure makes it more important to preserve useful cells.' },
+  ]
+  const scoreMetrics: Partial<Record<keyof Ranking['components'], string>> | undefined = explained && {
+    retrieval: `${explained.retrieval.seconds.toFixed(1)} s · ${explained.retrieval.kwh.toFixed(2)} kWh`,
+    placement: `${explained.placement.metres.toFixed(1)} m · ${explained.placement.kwh.toFixed(2)} kWh`,
+    capacity: explained.slot.reefer ? 'Powered cell' : 'Unpowered cell',
+    workload: `${rackMoves[explained.slot.rack]} of ${totalMoves} prior moves`,
+  }
+
+  return <InputDetailsDialog triggerLabel="View placement inputs" title="Slot placement inputs" description={description}>
+    <div className="prediction-input-impact">
+      {explained && largestContribution && <p><strong>Largest contribution</strong>{' '}
+        <span>{largestContribution.label} · {explained.components[largestContribution.key].toFixed(3)}
+          {' '}({percentage(explained.components[largestContribution.key] / explained.score)} of total)</span>
+      </p>}
+      <p><strong>{decision.choices.length} compatible</strong> <span>· {ruledOut} ruled out</span></p>
+      {explained ? <p>Placement score {explained.score.toFixed(3)}. Lower scores rank higher.</p>
+        : <p>A cell must pass the compatibility checks before it can receive a score.</p>}
+    </div>
+    <InputValues label="Slot placement values" valueLabel="Value">
+      <InputGroup label="Slot compatibility" itemLabel="checks" valueLabel="Cells ruled out"
+        note={`${cargo.size} ft · ${(cargo.kg / 1000).toFixed(1)} t · ${handlingLabelsByType[cargo.kind]}. Each cell is counted under its first failed check.`}
+        rows={eligibilityChecks.map(([label, explanation]) => ({ label, explanation, value: decision.rejected[label] ?? 0 }))}/>
+      <InputGroup label="Forecasts and pickup urgency" valueLabel="Current value" rows={forecastRows}/>
+      <InputGroup label="Slot scoring" itemLabel="factors" valueLabel="Score contribution"
+        note="Base weights show how the engine balances each factor. The contributions add up to the slot’s score."
+        rows={scoreFactors.map(({ key, label, explanation }) => ({
+          label, explanation, value: explained?.components[key].toFixed(3) ?? '—',
+          detail: [`${percentage(placementWeights[key])} base weight`, scoreMetrics?.[key]].filter(Boolean).join(' · '),
+          highlighted: key === largestContribution?.key,
+        }))}/>
+    </InputValues>
+  </InputDetailsDialog>
 }
 
 function Factors({ prediction }: { prediction: Prediction }) {
@@ -518,8 +626,11 @@ export default function Demo({ data, bundle }: { data: DemoData; bundle: Bundle 
             </section>
             <Factors prediction={state.decision.prediction}/>
             <section className="side-section placement-section">
-              <h2>{state.step === 'placed' ? 'Placement complete' : blocked ? 'No compatible slot' :
-                state.override ? 'Custom position' : 'Recommended slot'}</h2>
+              <div className="section-heading">
+                <h2>{state.step === 'placed' ? 'Placement complete' : blocked ? 'No compatible slot' :
+                  state.override ? 'Custom position' : 'Recommended slot'}</h2>
+                <PlacementInputs decision={state.decision} cargo={current} choice={choice}/>
+              </div>
               {choice && <>
                 <p className={state.override ? "slot-label custom-position" : "slot-label"}>{slotLabel(choice.slot)}</p>
                 <p>Est. retrieval {choice.retrieval.seconds.toFixed(0)} s · Placement {choice.placement.kwh.toFixed(2)} kWh</p>
@@ -565,12 +676,6 @@ export default function Demo({ data, bundle }: { data: DemoData; bundle: Bundle 
                   </div>
                   {state.override && !selectionError && <button type="button" className="button subdued" disabled={busy}
                     onClick={() => commit({ ...state, override: undefined })}>Use AI slot</button>}
-                </details>
-                <details><summary>Placement scores</summary>
-                  <p>Lower scores balance placement, retrieval, capacity, workload and pickup urgency.</p>
-                  {choice && Object.entries(choice.components).map(([key, value]) =>
-                    <div className="factor capitalize" key={key}><span>{key}</span><strong>{value.toFixed(3)}</strong></div>)}
-                  <p>{Object.entries(state.decision.rejected).map(([reason, count]) => `${count} ${reason.toLowerCase()}`).join(' · ')}</p>
                 </details>
               </>}
             </section>

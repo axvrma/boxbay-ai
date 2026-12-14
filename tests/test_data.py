@@ -7,11 +7,23 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from ml import generate_data as generator
 
 
 class DatasetTests(unittest.TestCase):
+    def test_training_data_download_matches_published_evidence(self):
+        evidence = generator.ROOT / "apps/web/public/evidence"
+        model = json.loads((evidence / "model-evaluation.json").read_text())
+        manifest = json.loads((evidence / "dataset.json").read_text())["manifest"]
+        with ZipFile(evidence / f'training-data-{model["version"]}.zip') as archive:
+            self.assertCountEqual(archive.namelist(), ["dataset-manifest.json", *model["generatedFrom"]])
+            self.assertEqual(json.loads(archive.read("dataset-manifest.json")), manifest)
+            for name, expected in model["generatedFrom"].items():
+                with archive.open(name) as source:
+                    self.assertEqual(hashlib.file_digest(source, "sha256").hexdigest(), expected)
+
     def test_reproducible_records_and_integrity(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)

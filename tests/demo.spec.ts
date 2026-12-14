@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { MODEL_VERSION } from '../apps/web/src/intelligence/inference'
 import { restriction } from '../apps/web/src/simulation/engine'
 import type { DemoData } from '../apps/web/src/simulation/types'
 
@@ -154,6 +155,44 @@ test('explains all model inputs and highlights the largest effect on the current
   expect(errors).toEqual([])
 })
 
+test('shows compatibility checks, forecast inputs and score factors for the recommended slot', async ({ page }) => {
+  const { errors } = await staticOnly(page)
+  await page.goto('/')
+  const trigger = page.getByRole('button', { name: 'View placement inputs' })
+  await expect(trigger).toBeHidden()
+  await page.getByRole('button', { name: 'Next · Predict' }).click()
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: 'Slot placement inputs' })
+  const row = (label: string) => dialog.getByRole('rowheader', { name: label, exact: true }).locator('..')
+
+  await expect(dialog.locator('details[open]')).toHaveCount(3)
+  await expect(dialog.getByRole('table', { name: 'Slot compatibility checks' }).locator('tbody tr')).toHaveCount(8)
+  await expect(dialog.getByRole('table', { name: 'Forecasts and pickup urgency inputs' }).locator('tbody tr')).toHaveCount(7)
+  await expect(dialog.getByRole('table', { name: 'Slot scoring factors' }).locator('tbody tr')).toHaveCount(5)
+  await expect(dialog).toContainText('Recommended slot · Rack B · Row 2 · Column 01')
+  await expect(dialog).toContainText('13 compatible · 51 ruled out')
+  await expect(row('Reserved for urgent cargo').locator('code')).toHaveText('2')
+  await expect(row('Predicted dwell').locator('code')).toHaveText('3.19 days')
+  await expect(row('Retrieval').locator('code')).toHaveText('0.103')
+  await expect(row('Retrieval')).toContainText('37% base weight')
+  await expect(dialog).toContainText('Placement score 0.337')
+  await expect(dialog).toContainText('Placement · 0.125 (37% of total)')
+  await expect(row('Placement')).toHaveAttribute('data-largest-impact', 'true')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toBeFocused()
+
+  await page.getByRole('combobox', { name: 'Handling priority' }).selectOption('2')
+  await trigger.click()
+  await expect(dialog).toContainText('Recommended slot · Rack A · Row 1 · Column 01')
+  await expect(dialog).toContainText('15 compatible · 49 ruled out')
+  await expect(row('Handling priority').locator('code')).toHaveText('Urgent')
+  await expect(row('Reserved for urgent cargo').locator('code')).toHaveText('0')
+  await expect(dialog).toContainText('Retrieval · 0.147 (46% of total)')
+  await expect(row('Retrieval')).toHaveAttribute('data-largest-impact', 'true')
+  expect(errors).toEqual([])
+})
+
 test('validates manual rack coordinates, applies priority to the prediction and stores the override', async ({ page }, info) => {
   const { external,errors } = await staticOnly(page)
   await page.emulateMedia({ reducedMotion:'reduce' })
@@ -213,6 +252,12 @@ test('recovers a blocked JA-DEMO-015 at 59 cells and can complete handling witho
   await expect(page.getByRole('heading', { name: 'No compatible slot' })).toBeVisible()
   await expect(page.getByText('Reserved for urgent cargo · 2 cells')).toBeVisible()
   await expect(page.getByText('Container size · 2 cells')).toBeVisible()
+  await page.getByRole('button', { name: 'View placement inputs' }).click()
+  const placementInputs = page.getByRole('dialog', { name: 'Slot placement inputs' })
+  await expect(placementInputs).toContainText('0 compatible · 64 ruled out')
+  await expect(placementInputs.getByRole('rowheader', { name: 'Retrieval', exact: true }).locator('..').locator('code')).toHaveText('—')
+  await expect(placementInputs.getByText('Largest contribution')).toHaveCount(0)
+  await placementInputs.getByRole('button', { name: 'Close' }).click()
   await page.getByRole('button', { name: 'Hold instead' }).click()
   await expect(page.getByText('JA-DEMO-016', { exact: true })).toBeVisible()
   await expect(impact).toContainText('59 / 64 cells')
@@ -298,6 +343,12 @@ test('supports mobile, direct engineering routing, and live A/B inference', asyn
   await page.goto('/engineering')
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
   await expect(page.getByRole('heading',{name:'Engineering the live decision'})).toBeVisible()
+  const [trainingData] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: 'Download training data (ZIP)', exact: true }).click(),
+  ])
+  expect(trainingData.suggestedFilename()).toBe(`training-data-${MODEL_VERSION}.zip`)
+  expect(await trainingData.failure()).toBeNull()
   const current = await page.locator('.playground-card .result').last().textContent()
   await page.getByLabel('Input B arrival date').fill('2026-12-19')
   await expect(page.locator('.playground-card .result').last()).not.toHaveText(current!)

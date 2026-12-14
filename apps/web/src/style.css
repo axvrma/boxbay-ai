@@ -203,7 +203,8 @@ select option { background: var(--surface); color: var(--text); }
 .prediction-section .pickup-label{color:var(--text)}
 .prediction-meta{display:flex;align-items:center;gap:7px;color:var(--secondary);font-size:.71rem;flex-wrap:wrap}
 .prediction-meta .blue{color:var(--blue);border-color:#b8d1e4;background:var(--surface)}
-.prediction-section .prediction-inputs-trigger{margin-inline-start:auto;padding:4px 7px;font-size:.71rem}
+.side-section .prediction-inputs-trigger{margin-inline-start:auto;padding:4px 7px;font-size:.71rem}
+.placement-section .section-heading{justify-content:space-between;flex-wrap:wrap}
 .prediction-inputs-dialog{
   width:min(34rem,calc(100% - 24px));max-height:min(42rem,calc(100dvh - 24px));padding:0;overflow:hidden;
   border:1px solid var(--border-strong);border-radius:10px;background:var(--surface);color:var(--text);
@@ -233,6 +234,9 @@ select option { background: var(--surface); color: var(--text); }
 .prediction-input-group summary:focus-visible{outline-offset:-2px}
 .prediction-input-group:not([open]) summary svg{transform:rotate(-90deg)}
 .prediction-inputs-scroll .prediction-input-group summary small{margin:0 0 0 auto;font-weight:500}
+.prediction-inputs-scroll .prediction-input-group .prediction-input-note{
+  margin:0;padding:7px 16px;border-bottom:1px solid var(--border);color:var(--muted);font-size:.75rem;
+}
 .prediction-inputs-scroll table{width:100%;border-spacing:0;table-layout:fixed;font-size:.82rem}
 .prediction-inputs-scroll col:first-child{width:58%}
 .prediction-inputs-scroll thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

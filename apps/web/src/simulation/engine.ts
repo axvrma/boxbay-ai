@@ -31,11 +31,12 @@ export type Ranking = {
 }
 export type Decision = {
   prediction: Prediction; forecast: Forecast; choices: Ranking[]; rejected: Record<string, number>
+  rankingInputs: { priority: number; truckCapacity: number; urgency: number; rackMoves: Record<Rack, number>; totalMoves: number }
 }
 const emptyMetrics = (): Metrics => ({
   seconds: 0, metres: 0, kwh: 0, moves: 0, placements: 0, pickups: 0, onTime: 0, retrievalSeconds: 0,
 })
-const weights = { placement: .30, retrieval: .37, capacity: .18, workload: .08, sla: .07 }
+export const placementWeights = { placement: .30, retrieval: .37, capacity: .18, workload: .08, sla: .07 } as const
 
 function seedFloor(data: DemoData, bundle: Bundle, clock: number, operating: Operating): Facility {
   const inventory = data.initial.map(({ cargo, slot, ageDays, actualDwellDays, arrivalScenario }) => {
@@ -87,6 +88,7 @@ export function rankings(
   const slots = occupied(facility)
   const rejected: Record<string, number> = {}
   const choices: Ranking[] = []
+  const urgency = Math.min(1, .5 / Math.max(.5, days) + .18 * cargo.priority + .30 * (1 - operating.truck))
   for (const slot of cells) {
     const block = placementRestriction(cargo, slot, operating, slots)
     if (block) {
@@ -95,19 +97,19 @@ export function rankings(
     }
     const placement = movement(storeLegs(slot, cargo.kg, facility.stacker.at, facility.trayAt), operating.cranes)
     const retrieval = movement(pickupLegs(slot, cargo.kg, craneHome), operating.cranes)
-    const urgency = Math.min(1, .5 / Math.max(.5, days) + .18 * cargo.priority + .30 * (1 - operating.truck))
     const components = {
-      placement: weights.placement * (.56 * placement.kwh / 1.8 + .44 * placement.metres / 105),
-      retrieval: weights.retrieval * (.22 + 1.45 * urgency) * (.72 * retrieval.seconds / 90 + .28 * retrieval.kwh / 1.6),
-      capacity: weights.capacity * demand.pressure * ((1 - urgency) * Math.max(0, (5 - slot.bay) / 4) +
+      placement: placementWeights.placement * (.56 * placement.kwh / 1.8 + .44 * placement.metres / 105),
+      retrieval: placementWeights.retrieval * (.22 + 1.45 * urgency) * (.72 * retrieval.seconds / 90 + .28 * retrieval.kwh / 1.6),
+      capacity: placementWeights.capacity * demand.pressure * ((1 - urgency) * Math.max(0, (5 - slot.bay) / 4) +
         (slot.reefer && cargo.kind !== 'reefer' ? .7 : 0)),
-      workload: weights.workload * facility.stacker.served[slot.rack] / Math.max(1, facility.metrics.moves),
-      sla: weights.sla * urgency * (retrieval.seconds / 65) ** 2,
+      workload: placementWeights.workload * facility.stacker.served[slot.rack] / Math.max(1, facility.metrics.moves),
+      sla: placementWeights.sla * urgency * (retrieval.seconds / 65) ** 2,
     }
     choices.push({ slot, placement, retrieval, components, score: Object.values(components).reduce((a,b) => a+b, 0) })
   }
   choices.sort((a, b) => a.score - b.score || a.slot.id.localeCompare(b.slot.id))
-  return { choices, rejected }
+  return { choices, rejected, rankingInputs: { priority: cargo.priority, truckCapacity: operating.truck, urgency,
+    rackMoves: { ...facility.stacker.served }, totalMoves: facility.metrics.moves } }
 }
 
 export function pickPolicy(choices: Ranking[], policy: Policy, days: number) {

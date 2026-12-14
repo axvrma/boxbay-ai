@@ -158,6 +158,9 @@ export default function Engineering({ data,bundle }: {data:DemoData;bundle:Bundl
         ].map(([label,body])=><details key={label}><summary>{label}</summary><p>{body}</p></details>)}
       </section>
       <section id="data"><h2>Synthetic data and validation</h2>
+        <p><a href={`${import.meta.env.BASE_URL}evidence/training-data-${bundle.version}.zip`} download>Download training data (ZIP)</a></p>
+        <p>The ZIP contains the full synthetic container and daily demand CSVs and the dataset manifest. It covers the training,
+          calibration, and test periods.</p>
         {evidence && <>
           <p>{num(evidence.dataset.manifest.containers,0)} records and {num(evidence.dataset.manifest.dailyRecords,0)} daily observations,
             {evidence.dataset.manifest.start} through {evidence.dataset.manifest.end}. Seed {evidence.dataset.manifest.seed}.</p>
