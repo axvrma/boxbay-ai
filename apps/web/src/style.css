@@ -214,15 +214,32 @@ select option { background: var(--surface); color: var(--text); }
 .prediction-inputs-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px 16px}
 .prediction-inputs-header h2{font-size:1.02rem}
 .prediction-inputs-header p{margin-top:3px}
+.prediction-input-impact{padding:9px 16px 10px;border-block:1px solid #b8d1e4;background:var(--blue-tint)}
+.prediction-input-impact p:first-child{color:var(--blue);font-size:.8rem}
+.prediction-input-impact p+p{margin-top:2px}
+.prediction-input-impact strong{margin-inline-end:5px}
 .prediction-inputs-scroll{min-height:0;overflow:auto;overscroll-behavior:contain}
 .prediction-inputs-scroll:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .prediction-inputs-scroll table{width:100%;border-spacing:0;font-size:.82rem}
 .prediction-inputs-scroll th,.prediction-inputs-scroll td{padding:7px 16px;border-bottom:1px solid var(--border);vertical-align:top}
 .prediction-inputs-scroll th{text-align:start;font-weight:600}
-.prediction-inputs-scroll thead th{position:sticky;top:0;background:var(--panel);color:var(--muted)}
+.prediction-inputs-scroll thead th{position:sticky;top:0;z-index:1;background:var(--panel);color:var(--muted)}
 .prediction-inputs-scroll thead th:last-child,.prediction-inputs-scroll td{text-align:end}
 .prediction-inputs-scroll code{font-family:var(--mono);color:var(--blue);overflow-wrap:anywhere}
 .prediction-inputs-scroll small{display:block;margin-top:2px;color:var(--muted)}
+.prediction-inputs-scroll tr[data-largest-impact="true"]{background:var(--blue-tint)}
+.prediction-parameter{display:flex;align-items:center;gap:4px}
+.prediction-input-help{flex:none}
+.prediction-input-help button{
+  display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:4px;
+  background:transparent;color:var(--blue);
+}
+.prediction-input-help button:hover{background:var(--blue-tint)}
+.prediction-input-tooltip{
+  position:fixed;inset:auto;margin:0;max-width:min(19rem,calc(100vw - 16px));padding:8px 10px;
+  border:0;border-radius:5px;background:var(--text);color:var(--surface);box-shadow:var(--card-shadow);
+  font-size:.8rem;font-weight:500;line-height:1.45;text-align:start;
+}
 .impact-change{color:var(--blue)!important}
 .factor{display:flex;align-items:baseline;justify-content:space-between;gap:7px;font-size:.74rem;color:var(--secondary);padding:1px 0}
 .factor strong{white-space:nowrap;font-family:var(--mono);font-size:.71rem}

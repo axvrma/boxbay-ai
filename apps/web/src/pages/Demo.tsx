@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Box, CalendarDays, ChevronDown, CircleHelp, Clock3, Factory, Gauge,
+import { ArrowLeft, ArrowRight, Box, CalendarDays, ChevronDown, CircleHelp, Clock3, Factory, Gauge, Info,
   Maximize, Minimize, RotateCcw, Settings2, Sparkles, Zap } from 'lucide-react'
 import { useStore } from 'zustand'
 import { dubaiDate, formatDubai } from '../intelligence/inference'
@@ -54,6 +54,67 @@ const inputDescriptions: Partial<Record<string, (input: number, data: DemoData) 
   'Seasonal window': (input, data) => data.eventNames[input],
 }
 
+const inputHelp: Partial<Record<string, string>> = {
+  'Receiver dwell': 'How long this vendor’s containers usually stay. The model uses it as a guide for this shipment.',
+  'Receiver pickup reliability': 'How often this vendor picks up on time. The model uses it to estimate pickup delay.',
+  'Receiver profile': 'The vendor’s model ID. It lets the model recognize pickup patterns specific to that vendor.',
+  Commodity: 'The type of goods in the container. The model learns which goods tend to stay longer.',
+  'Trade lane': 'The shipment’s origin-to-destination route. The model learns how dwell varies across routes.',
+  'Container size': 'The container length in feet. It helps the model learn whether dwell differs by size.',
+  'Gross weight': 'The loaded container’s weight in tonnes. The model can account for dwell patterns associated with heavier loads.',
+  'Handling type': 'Dry, refrigerated or hazardous cargo. The model uses it to account for different handling needs.',
+  Priority: 'How urgently the shipment should be handled. The model uses it to estimate how soon pickup may happen.',
+  'Customs clearance': 'Whether the shipment is customs-ready or under review. It helps the model account for possible clearance delays.',
+  Month: 'The arrival month. The model learns seasonal patterns that recur across the year.',
+  'Day of week': 'The arrival weekday. The model uses it to capture weekly patterns in pickup activity.',
+  'Seasonal window': 'The holiday or demand period around arrival. The model learns how dwell varies during those periods.',
+  'Days to event': 'Days until the event begins. The model uses this to capture changes ahead of the event.',
+  'Days after event': 'Days since the event began. The model uses this to distinguish earlier and later stages of the event.',
+  'Inbound pressure': 'Vessel traffic pressure adjusted for seasonal peaks. It signals how busy the yard may get with incoming cargo.',
+  'Terminal occupancy': 'How full the yard is. It gives the model a signal for storage space pressure.',
+  'Truck pickup capacity': 'How much cargo trucks can collect. It lets the model account for pickups taking longer when capacity is tight.',
+  'Vessel arrival pressure': 'How heavy expected vessel traffic is. The model uses it as a signal for incoming workload.',
+  'Crane availability': 'The share of cranes available. It helps the model account for limits on handling capacity.',
+  Congestion: 'How backed up the terminal is. The model uses it to estimate how yard traffic may affect pickup timing.',
+}
+
+function positionInputTooltip(tooltip: HTMLElement, trigger: Element) {
+  const anchor = trigger.getBoundingClientRect()
+  const { offsetWidth, offsetHeight } = tooltip
+  const edge = 8
+  const left = Math.max(edge, Math.min(anchor.left, window.innerWidth - offsetWidth - edge))
+  const top = anchor.bottom + offsetHeight <= window.innerHeight - edge
+    ? anchor.bottom : Math.max(edge, anchor.top - offsetHeight)
+  tooltip.style.left = `${left}px`
+  tooltip.style.top = `${top}px`
+}
+
+function InputTooltip({ feature, explanation }: { feature: string; explanation: string }) {
+  const id = useId()
+  const tooltip = useRef<HTMLSpanElement>(null)
+
+  function open(trigger: HTMLButtonElement) {
+    const tip = tooltip.current
+    if (!tip || tip.matches(':popover-open')) return
+    tip.showPopover()
+    positionInputTooltip(tip, trigger)
+  }
+
+  return <span className="prediction-input-help" onPointerLeave={(event) => {
+    if (event.pointerType !== 'touch') tooltip.current?.hidePopover()
+  }}>
+    <button type="button" aria-label={`About ${feature}`} aria-describedby={id}
+      onPointerEnter={(event) => { if (event.pointerType !== 'touch') open(event.currentTarget) }}
+      onFocus={(event) => open(event.currentTarget)} onBlur={() => tooltip.current?.hidePopover()}
+      onClick={(event) => open(event.currentTarget)} onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !tooltip.current?.matches(':popover-open')) return
+        event.preventDefault()
+        tooltip.current.hidePopover()
+      }}><Info size={15} aria-hidden="true"/></button>
+    <span ref={tooltip} id={id} role="tooltip" popover="auto" className="prediction-input-tooltip">{explanation}</span>
+  </span>
+}
+
 function PredictionInputs({ prediction, features, data, vendor }: {
   prediction: Prediction; features: readonly string[]; data: DemoData; vendor: string
 }) {
@@ -61,6 +122,8 @@ function PredictionInputs({ prediction, features, data, vendor }: {
   const titleId = useId()
   const [showInputs, setShowInputs] = useState(false)
   const inputs = new Map(prediction.sensitivity.map(({ feature, input }) => [feature, input]))
+  const [strongest] = prediction.sensitivity
+  const largestImpact = strongest && Math.abs(strongest.days) >= .005 ? strongest : undefined
 
   return <>
     <button type="button" className="button prediction-inputs-trigger" aria-haspopup="dialog" onClick={() => {
@@ -75,21 +138,44 @@ function PredictionInputs({ prediction, features, data, vendor }: {
         </div>
         <button type="button" className="button" onClick={() => dialog.current?.close()}>Close</button>
       </header>
-      {showInputs && <div className="prediction-inputs-scroll" role="region" aria-label="Model input values" tabIndex={0}>
-        <table>
-          <thead><tr><th scope="col">Parameter</th><th scope="col">Model value</th></tr></thead>
-          <tbody>
-            {features.map((feature) => {
-              const input = inputs.get(feature)
-              const description = input === undefined ? undefined : inputDescriptions[feature]?.(input, data)
-              return <tr key={feature}>
-                <th scope="row">{feature}</th>
-                <td><code>{input ?? '—'}</code>{description && <small>{description}</small>}</td>
-              </tr>
-            })}
-          </tbody>
-        </table>
-      </div>}
+      {showInputs && <>
+        <div className="prediction-input-impact">
+          {largestImpact ? <>
+            <p><strong>Largest impact</strong> <span>{largestImpact.feature} · {signed(largestImpact.days, 2)} days</span></p>
+            <p>Compared with this input’s training median, with every other value held fixed.</p>
+          </> : <p>No individual input materially changed the estimate compared with its training median.</p>}
+        </div>
+        <div className="prediction-inputs-scroll" role="region" aria-label="Model input values" tabIndex={0} onScroll={(event) => {
+          const area = event.currentTarget
+          const tip = area.querySelector<HTMLElement>(':popover-open')
+          const trigger = tip?.previousElementSibling
+          if (!tip || !trigger) return
+          const bounds = area.getBoundingClientRect()
+          const anchor = trigger.getBoundingClientRect()
+          if (anchor.top < bounds.top || anchor.bottom > bounds.bottom) tip.hidePopover()
+          else positionInputTooltip(tip, trigger)
+        }}>
+          <table>
+            <thead><tr><th scope="col">Parameter</th><th scope="col">Model value</th></tr></thead>
+            <tbody>
+              {features.map((feature) => {
+                const input = inputs.get(feature)
+                const description = input === undefined ? undefined : inputDescriptions[feature]?.(input, data)
+                const explanation = inputHelp[feature]
+                return <tr key={feature} data-largest-impact={feature === largestImpact?.feature}>
+                  <th scope="row" aria-label={feature}>
+                    <div className="prediction-parameter">
+                      <span>{feature}</span>
+                      {explanation && <InputTooltip feature={feature} explanation={explanation}/>}
+                    </div>
+                  </th>
+                  <td><code>{input ?? '—'}</code>{description && <small>{description}</small>}</td>
+                </tr>
+              })}
+            </tbody>
+          </table>
+        </div>
+      </>}
     </dialog>
   </>
 }
