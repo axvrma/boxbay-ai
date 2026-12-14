@@ -44,7 +44,7 @@ describe('real models', () => {
     const cold = { ...data.incoming[0], receiver: 122 }
     expect(dwellFeatures(cold,'2025-03-13',data.scenarios[0],data).slice(0,3)).toEqual([4.6,.77,-1])
     const initial = initialize(data,bundle)
-    const fresh = evaluate(changeConditions(initial,initial.operation,'2026-03-10'),data,bundle)!
+    const fresh = evaluate(changeConditions(initial,initial.operation,'2026-03-10',data,bundle),data,bundle)!
     expect(Math.abs(evaluate(initial,data,bundle)!.prediction.days - fresh.prediction.days)).toBeGreaterThan(.2)
     expect(predict(bundle,data,cold,initial.clock,initial.operation).days).toBeGreaterThan(0)
   })
@@ -115,13 +115,15 @@ describe('simulation', () => {
     expect(plan.legs.map((leg)=>leg.equipment)).toContain('tray')
     expect(movement(plan.legs).kwh).toBeGreaterThan(0)
     expect(() => apply(next.floor,plan,next.operation,next.clock,0,0)).toThrow('no longer valid')
-    expect(changeConditions(next,next.operation,'2025-03-13')).toBe(next)
-    const future = changeConditions(next,next.operation,'2027-02-21')
+    expect(changeConditions(next,next.operation,'2025-03-13',data,bundle)).toBe(next)
+    const future = changeConditions(next,next.operation,'2027-02-21',data,bundle)
     expect(future.floor).toBe(next.floor)
-    const rebased = changeConditions(prior,prior.operation,'2027-02-21')
+    const rebased = changeConditions(prior,prior.operation,'2027-02-21',data,bundle)
     expect(rebased.decision).toBeNull()
     expect(rebased.floor.inventory.map((item)=>item.slot)).toEqual(prior.floor.inventory.map((item)=>item.slot))
     expect(rebased.clock - rebased.floor.inventory[0].arrived).toEqual(prior.clock - prior.floor.inventory[0].arrived)
+    expect(rebased.floor.inventory).toEqual(initialize(data,bundle,'2027-02-21').floor.inventory)
+    expect(rebased.floor.inventory.some((item, i) => item.days !== prior.floor.inventory[i].days)).toBe(true)
     session.getState().previous()
     expect(session.getState().state).toEqual(prior)
     session.getState().previous()

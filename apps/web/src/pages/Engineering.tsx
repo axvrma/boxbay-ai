@@ -80,7 +80,7 @@ function FeaturePlayground({ data, bundle }: {data: DemoData; bundle: Bundle}) {
       <label>Crane access<select value={operating.cranes} onChange={(e)=>update({...operating,cranes:Number(e.currentTarget.value)})}>
         <option value={2}>Both racks</option><option value={1}>One rack</option><option value={0}>Offline</option></select></label>
       <div className="result">{output.days.toFixed(2)} days</div>
-      <p>{formatDubai(output.pickup)} · {output.event}</p>
+      <p>AI pickup forecast · {formatDubai(output.pickup)} · {output.event}</p>
       <p>{output.low !== null && output.high !== null ? `${output.low.toFixed(1)}–${output.high.toFixed(1)} d synthetic interval` : 'Interval unavailable'} · {output.durationMs.toFixed(2)} ms</p>
       {output.sensitivity.slice(0,4).map(({feature,days})=><div key={feature} className="sensitivity">
         <div className="factor"><span>{feature}</span>
@@ -162,6 +162,8 @@ export default function Engineering({ data,bundle }: {data:DemoData;bundle:Bundl
         ].map(([label,body])=><details key={label}><summary>{label}</summary><p>{body}</p></details>)}
       </section>
       <section id="data"><h2>Synthetic data and validation</h2>
+        <p>The demo starts on {formatDubai(dubaiTime(data.defaultDate))}. The scenario clock also drives model forecasts.
+          Scheduled pickups come from the simulated workload.</p>
         <p><a href={`${import.meta.env.BASE_URL}evidence/training-data-${bundle.version}.zip`} download>Download training data (ZIP)</a></p>
         <p>The ZIP contains the full synthetic container and daily demand CSVs and the dataset manifest. It covers the training,
           calibration, and test periods.</p>

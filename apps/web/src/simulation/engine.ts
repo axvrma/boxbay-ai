@@ -38,20 +38,20 @@ const emptyMetrics = (): Metrics => ({
 })
 export const placementWeights = { placement: .30, retrieval: .37, capacity: .18, workload: .08, sla: .07 } as const
 
-function seedFloor(data: DemoData, bundle: Bundle, clock: number, operating: Operating): Facility {
-  const inventory = data.initial.map(({ cargo, slot, ageDays, actualDwellDays, arrivalScenario }) => {
+function initialInventory(data: DemoData, bundle: Bundle, clock: number, operating: Operating): Stored[] {
+  return data.initial.map(({ cargo, slot, ageDays, actualDwellDays, arrivalScenario }) => {
     const arrived = clock - ageDays * DAY
     const arrivalConditions = data.scenarios.find((entry) => entry.id === arrivalScenario) ?? operating
     const days = infer(bundle.models.dwell, dwellFeatures(cargo, dubaiDate(arrived), arrivalConditions, data))
     return { cargo, slot, arrived, days, ready: arrived + actualDwellDays * DAY }
   })
-  return { inventory, stacker: { at: craneHome, served: { A: 0, B: 0 } }, trayAt: inbound, metrics: emptyMetrics() }
 }
 
 export function initialize(data: DemoData, bundle: Bundle, date = data.defaultDate): State {
   const clock = dubaiTime(date)
   const operation = data.scenarios[0]
-  const floor = seedFloor(data, bundle, clock, operation)
+  const floor = { inventory: initialInventory(data, bundle, clock, operation),
+    stacker: { at: craneHome, served: { A: 0, B: 0 } }, trayAt: inbound, metrics: emptyMetrics() }
   return {
     clock, capacity: data.cells.length, operation, floor, baseline: structuredClone(floor), cargoIndex: 0, step: 'arrived',
     cells: data.cells, decision: null, rates: data.rates, notice: '',
@@ -265,17 +265,14 @@ export function partialPickup(state: State, data: DemoData, bundle: Bundle, item
   return { plan, next }
 }
 
-export function changeConditions(state: State, operation: Operating, date: string) {
-  const clock = date === dubaiDate(state.clock) ? state.clock : dubaiTime(date)
+export function changeConditions(state: State, operation: Operating, date: string, data: DemoData, bundle: Bundle) {
+  const sameDay = date === dubaiDate(state.clock)
+  const clock = sameDay ? state.clock : dubaiTime(date)
   const committed = state.floor.metrics.moves > 0 || state.baseline.metrics.moves > 0
   if (!Number.isFinite(clock) || clock < state.clock && committed) return state
-  const change = clock - state.clock
-  const rebase = (facility: Facility) => !committed && change !== 0 ? {
-    ...facility, inventory: facility.inventory.map((item) => ({
-      ...item, arrived: item.arrived + change, ready: item.ready + change,
-    })),
-  } : facility
-  return { ...state, operation, clock, floor: rebase(state.floor), baseline: rebase(state.baseline),
+  const inventory = !committed && !sameDay ? initialInventory(data, bundle, clock, data.scenarios[0]) : undefined
+  return { ...state, operation, clock, floor: inventory ? { ...state.floor, inventory } : state.floor,
+    baseline: inventory ? { ...state.baseline, inventory: structuredClone(inventory) } : state.baseline,
     decision: state.step === 'predicted' ? null : state.decision,
     step: state.step === 'predicted' ? 'arrived' as const : state.step, notice: '' }
 }

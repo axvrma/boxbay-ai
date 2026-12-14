@@ -34,7 +34,7 @@ const slotLabel = (slot: Slot) => `Rack ${slot.rack} · Row ${slot.level} · Col
 function PredictionCard({ prediction, previous }: { prediction: Prediction; previous: Prediction | undefined }) {
   return <>
     <div className="prediction-number">{prediction.days.toFixed(1)} <small>days</small></div>
-    <p className="pickup-label">Expected pickup · {formatDubai(prediction.pickup)}</p>
+    <p className="pickup-label">AI pickup forecast · {formatDubai(prediction.pickup)}</p>
     <div className="prediction-meta"><span className="chip blue">{prediction.category} mover</span><span>{prediction.event}</span></div>
     {previous && previous.days !== prediction.days && <p className="impact-change">Prior conditions {previous.days.toFixed(2)} d · {signed(prediction.days - previous.days, 2)} d</p>}
   </>
@@ -366,11 +366,12 @@ function StoredContainerDetails({ item, slot, vendor, clock, close }: {
       <div className="inspection-wide"><dt>Vendor</dt><dd>{vendor}</dd></div>
       <div><dt>Added to storage</dt>
         <dd><time dateTime={new Date(item.arrived).toISOString()}>{formatDubai(item.arrived)}</time></dd></div>
-      <div><dt>Pickup due</dt>
+      <div><dt>Scheduled pickup</dt>
         <dd><time dateTime={new Date(item.ready).toISOString()}>{formatDubai(item.ready)}</time></dd></div>
       <div><dt>Stored so far</dt><dd>{((clock - item.arrived) / DAY).toFixed(1)} days</dd></div>
       <div><dt>Until pickup due</dt><dd>{item.ready <= clock ? 'Due now' : `${((item.ready - clock) / DAY).toFixed(1)} days`}</dd></div>
-      <div className="inspection-wide"><dt>Predicted dwell</dt><dd>{item.days.toFixed(2)} days</dd>
+      <div className="inspection-wide"><dt>AI pickup forecast</dt><dd>{formatDubai(item.arrived + item.days * DAY)}</dd></div>
+      <div className="inspection-wide"><dt>Predicted dwell at arrival</dt><dd>{item.days.toFixed(2)} days</dd>
         <dd className="inspection-color" data-dwell={band}>{color} · {band} ({range})</dd></div>
     </dl>
   </section>
@@ -510,7 +511,7 @@ export default function Demo({ data, bundle }: { data: DemoData; bundle: Bundle 
   function context(operation: Operating, date: string) {
     if (!date || date < data.dateMin || date > data.dateMax) return
     void attempt(async () => {
-      const changed = changeConditions(state, operation, date)
+      const changed = changeConditions(state, operation, date, data, bundle)
       if (changed === state) {
         setMessage('Start a new session to move the clock before a completed operation.')
         return
@@ -563,7 +564,7 @@ export default function Demo({ data, bundle }: { data: DemoData; bundle: Bundle 
     <div className="demo-hud">
       <div className="view-controls">
         <div className="context-bar hud-card">
-          <label><CalendarDays size={17}/><span><small>Simulation date · GST</small>
+          <label><CalendarDays size={17}/><span><small>Scenario date · GST</small>
             <input aria-label="Simulation date" type="date" min={data.dateMin} max={data.dateMax} value={dubaiDate(state.clock)}
               disabled={busy} onChange={(e) => context(state.operation, e.currentTarget.value)}/></span></label>
           <label><Factory size={17}/><span><small>Operating scenario</small>
