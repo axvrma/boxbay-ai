@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
 import { category, dubaiDate, dubaiTime, dwellFeatures, infer, isBundle, MODEL_VERSION, predict, season, sensitivity } from '../apps/web/src/intelligence/inference'
-import { apply, changeConditions, conditions, evaluate, initialize, makePickup, occupied,
+import { apply, changeConditions, conditions, evaluate, initialize, makePickup, makePlacement, occupied,
   partialPlacement, pickPolicy, placementRestriction, rankings, restriction, setSlotRestriction } from '../apps/web/src/simulation/engine'
 import { simulate, workload } from '../apps/web/src/simulation/experiment'
-import { containerLength, cost, handoff, inbound, movement, outbound, physics, point, sampleHandling } from '../apps/web/src/simulation/physics'
+import { containerLength, cost, handoff, inbound, movement, movementAt, outbound, physics, point, sampleHandling } from '../apps/web/src/simulation/physics'
 import { createSession } from '../apps/web/src/simulation/session'
 import type { Bundle } from '../apps/web/src/intelligence/inference'
 import type { Cargo, DemoData, Operating } from '../apps/web/src/simulation/types'
@@ -212,6 +212,25 @@ describe('simulation', () => {
       expect(collected.cargoAt).toEqual(outbound)
       expect(collected.palletAt).toEqual(outbound)
     }
+  })
+
+  test('accrues partial movement totals and reaches the exact placement estimate', () => {
+    const state = initialize(data,bundle)
+    const slot = evaluate(state,data,bundle)!.choices[0].slot
+    const { legs } = makePlacement(state.floor, data.incoming[0], slot)
+    const [pallet] = legs
+    const total = movement(legs, state.operation.cranes)
+    const halfway = movementAt(legs, pallet.seconds / 2, state.operation.cranes)
+    expect(movementAt(legs, 0)).toEqual({ seconds: 0, metres: 0, kwh: 0 })
+    expect(halfway.metres).toBeCloseTo(pallet.metres / 2)
+    expect(halfway.kwh).toBeCloseTo((pallet.kwh + pallet.seconds * physics.idleKw / 3600) / 2)
+    const complete = movementAt(legs, total.seconds, state.operation.cranes)
+    expect(complete.seconds).toBeCloseTo(total.seconds, 10)
+    expect(complete.metres).toBeCloseTo(total.metres, 10)
+    expect(complete.kwh).toBeCloseTo(total.kwh, 10)
+    const setDown = legs.find((leg) => leg.phase === 'set-down')!
+    expect(setDown.energy.lift).toBeLessThan(0)
+    expect(setDown.kwh).toBe(Math.max(0, setDown.energy.lift + setDown.energy.drive + setDown.energy.auxiliary))
   })
 
   test('uses documented units and matched deterministic workloads for baseline comparisons', () => {

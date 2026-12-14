@@ -37,7 +37,9 @@ export const dubaiTime = (day: string) => Date.parse(day + 'T08:00:00+04:00')
 export const formatDubai = (timestamp: number) => new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Dubai', dateStyle: 'medium', timeStyle: 'short',
 }).format(timestamp) + ' GST'
-export const category = (days: number): Prediction['category'] => days < 3 ? 'Fast' : days < 6 ? 'Medium' : 'Long'
+export const dwellCutoffs = { fast: 3, long: 6 } as const
+export const category = (days: number): Prediction['category'] =>
+  days < dwellCutoffs.fast ? 'Fast' : days < dwellCutoffs.long ? 'Medium' : 'Long'
 
 export function season(day: string, data: DemoData) {
   const active = data.events.flatMap((event) => {

@@ -173,8 +173,26 @@ select option { background: var(--surface); color: var(--text); }
 .legend{display:flex;flex-wrap:wrap;gap:5px 11px;font-size:.66rem;color:var(--secondary)}
 .legend span{display:flex;align-items:center;gap:4px;white-space:nowrap}
 .legend span::before{content:"";width:7px;height:7px;border-radius:2px;background:#647786}
-.legend .fast::before{background:#247aae}.legend .medium::before{background:#a1652b}.legend .long::before{background:#a14653}
+.legend .fast::before,.inspection-color[data-dwell="Fast"]::before{background:#247aae}
+.legend .medium::before,.inspection-color[data-dwell="Medium"]::before{background:#a1652b}
+.legend .long::before,.inspection-color[data-dwell="Long"]::before{background:#a14653}
 .legend .recommended::before{background:transparent;border:1px solid var(--green)}.legend .priority::before{background:#8052a1}
+.container-inspection{
+  display:grid;gap:6px;max-height:min(215px,32dvh);min-width:0;padding:6px 1px 1px;
+  border-top:1px solid var(--border);overflow:auto;overscroll-behavior:contain;
+}
+.inspection-heading{
+  position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:flex-start;
+  gap:6px;background:var(--surface);
+}
+.inspection-heading h2{font:650 .8rem var(--mono)}
+.inspection-heading p{font-size:.66rem;color:var(--muted)}
+.inspection-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 9px;font-size:.72rem}
+.inspection-fields dt{color:var(--muted);font-size:.65rem}
+.inspection-fields dd{color:var(--text);line-height:1.32;overflow-wrap:anywhere}
+.inspection-wide{grid-column:1 / -1}
+.inspection-fields .inspection-color{display:flex;align-items:center;gap:5px;color:var(--secondary);margin-top:1px}
+.inspection-color::before{content:"";width:8px;height:8px;flex:none;border-radius:2px}
 .decision-pane {
   position: absolute;
   top: var(--hud-top);
@@ -386,6 +404,54 @@ select option { background: var(--surface); color: var(--text); }
 .engineering .result{color:var(--blue);font:650 1.28rem var(--mono)}
 .engineering .stat-row{display:flex;flex-wrap:wrap;gap:8px 15px}
 .engineering .benchmark{font-family:var(--mono)}
+.engineering .physics-playback{gap:14px;padding:12px;background:var(--panel)}
+.physics-playback h3,.physics-playback h4{margin:0 0 3px;color:var(--text)}
+.physics-playback h4{font-size:.82rem}
+.physics-settings,.physics-breakdown{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
+.physics-settings label,.physics-timeline{display:grid;align-content:start;gap:5px;min-width:0;font-size:.76rem;color:var(--secondary)}
+.physics-settings strong,.physics-timeline strong{font-weight:600;white-space:nowrap}
+.physics-settings label span,.physics-timeline span{display:flex;justify-content:space-between;gap:6px}
+.physics-settings input,.physics-settings select,.physics-timeline input{width:100%;accent-color:var(--blue)}
+.physics-settings input[type="number"],.physics-settings select{background:var(--surface)}
+.physics-settings input[type="range"]:focus-visible,.physics-timeline input:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.physics-display{display:grid;grid-template-columns:minmax(0,2fr) minmax(150px,1fr);gap:12px}
+.physics-elevation,.physics-totals,.physics-phase{
+  min-width:0;padding:10px;border:1px solid var(--border);border-radius:5px;background:var(--surface);
+}
+.physics-elevation-caption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 9px;color:var(--muted);font-size:.71rem}
+.physics-elevation-caption strong{color:var(--text)}
+.physics-elevation-grid{
+  position:relative;height:124px;margin:5px 0 4px;border-bottom:1px solid var(--border-strong);
+  background:linear-gradient(to top,var(--border) 1px,transparent 1px),
+    linear-gradient(to right,var(--border) 1px,transparent 1px),var(--page);
+  background-size:100% 25%,20% 100%;overflow:hidden;
+}
+.physics-elevation-area{position:absolute;inset:10px 17px 0}
+.physics-slot-marker,.physics-cargo-marker,.physics-crane-marker{position:absolute;transform:translateX(-50%)}
+.physics-slot-marker{width:28px;height:20px;border:1px dashed var(--green);border-radius:3px;translate:0 50%}
+.physics-crane-marker{inset-block:0;width:2px;background:#bc8e49}
+.physics-cargo-marker{display:grid;place-items:center;width:23px;height:17px;border-radius:3px;
+  background:var(--blue);color:var(--surface);translate:0 50%}
+.engineering .physics-elevation p{margin-top:5px;font-size:.73rem}
+.physics-totals{display:grid;align-content:start;gap:7px}
+.physics-totals div+div{padding-top:6px;border-top:1px solid var(--border)}
+.physics-totals dt,.physics-breakdown dt{color:var(--muted);font-size:.74rem}
+.physics-totals dd{color:var(--blue);font:650 clamp(1rem,2vw,1.26rem) var(--mono);overflow-wrap:anywhere}
+.physics-totals dd small{font-size:.7rem;color:var(--secondary);white-space:nowrap}
+.physics-totals .physics-fx{font-size:.72rem;color:var(--muted)}
+.physics-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.physics-timeline{flex:1 1 160px}
+.physics-breakdown{margin-top:8px;gap:8px 18px}
+.physics-breakdown dl{display:grid;gap:3px}
+.physics-breakdown dl div{display:flex;justify-content:space-between;gap:6px}
+.physics-breakdown dd{font:500 .72rem var(--mono);text-align:end;white-space:nowrap}
+.physics-rates summary{width:fit-content;color:var(--blue);font-size:.8rem;font-weight:600}
+.physics-rates .physics-settings{margin-top:8px}
+@media (max-width: 600px) {
+  .physics-display{grid-template-columns:minmax(0,1fr)}
+  .physics-totals{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .physics-totals div+div{padding:0 0 0 6px;border-top:0;border-left:1px solid var(--border)}
+}
 @media (max-width: 900px) {
   .engineering { grid-template-columns: 165px minmax(0, 1fr); }
 }
@@ -428,6 +494,9 @@ select option { background: var(--surface); color: var(--text); }
   .scene-footer { grid-row: auto; justify-self: start; max-width: 100%; padding: 4px 6px; }
   .scene-footer .legend { gap: 4px 7px; }
   .scene-footer:has(.inspection[data-selected="false"]) .inspection { display: none; }
+  .view-controls:has(.container-inspection) { z-index: 2; }
+  .view-controls:has(.container-inspection) ~ .condition-drawer { z-index: 3; }
+  .container-inspection { max-height: min(195px,29dvh); }
   .decision-pane {
     position: relative;
     inset: auto;

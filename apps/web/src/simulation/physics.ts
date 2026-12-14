@@ -28,14 +28,16 @@ export type Leg = {
   seconds: number
   metres: number
   kwh: number
+  energy: { lift: number; drive: number; auxiliary: number }
 }
 
 const equalPosition = (a: Point, b: Point) => a.every((value, i) => value === b[i])
 
 function tray(from: Point, to: Point, kg = 0): Leg {
   const metres = Math.hypot(to[0] - from[0], to[2] - from[2])
+  const kwh = metres * (physics.trayEmpty + kg / 1000 * physics.trayLoaded)
   return { equipment: 'tray', phase: 'pallet', cargo: kg > 0, from, to, seconds: metres / physics.trayTravel + 1.2,
-    metres, kwh: metres * (physics.trayEmpty + kg / 1000 * physics.trayLoaded) }
+    metres, kwh, energy: { lift: 0, drive: kwh, auxiliary: 0 } }
 }
 
 function crane(phase: Leg['phase'], from: Point, to: Point, kg = 0): Leg {
@@ -49,8 +51,9 @@ function crane(phase: Leg['phase'], from: Point, to: Point, kg = 0): Leg {
   const lift = rise >= 0 ? potential / physics.liftEfficiency : potential * physics.regeneration
   const distance = alongAisle + extension
   const traction = distance * physics.emptyTraction * (1 + kg / 100_000)
+  const auxiliary = physics.auxiliaryKw * seconds / 3600
   return { equipment: 'crane', phase, cargo: kg > 0, from, to, seconds, metres: distance + Math.abs(rise),
-    kwh: Math.max(0, lift + traction + physics.auxiliaryKw * seconds / 3600) }
+    kwh: Math.max(0, lift + traction + auxiliary), energy: { lift, drive: traction, auxiliary } }
 }
 
 function palletRoute(from: Point, to: Point, kg = 0): Leg[] {
@@ -125,7 +128,7 @@ export function sampleHandling(legs: Leg[], seconds: number) {
   return { phase: null, palletAt, craneAt, cargoAt }
 }
 
-export function movement(legs: Leg[], rackAccess = 2) {
+export function movement(legs: Pick<Leg, 'equipment' | 'seconds' | 'metres' | 'kwh'>[], rackAccess = 2) {
   const total = legs.reduce((a, leg) => ({
     seconds: a.seconds + leg.seconds, metres: a.metres + leg.metres, kwh: a.kwh + leg.kwh,
   }), { seconds: 0, metres: 0, kwh: 0 })
@@ -134,5 +137,26 @@ export function movement(legs: Leg[], rackAccess = 2) {
 }
 export type Movement = ReturnType<typeof movement>
 
-export const cost = (event: Movement, rates: Rates) =>
-  event.kwh * rates.electricity + event.metres / 1000 * rates.equipment + event.seconds / 3600 * rates.time
+export function movementAt(legs: Leg[], seconds: number, rackAccess = 2): Movement {
+  let remaining = seconds
+  const completed: Pick<Leg, 'equipment' | 'seconds' | 'metres' | 'kwh'>[] = []
+  for (const leg of legs) {
+    if (remaining <= 0) break
+    const elapsed = Math.min(remaining, leg.seconds)
+    const fraction = elapsed / leg.seconds
+    completed.push({ equipment: leg.equipment, seconds: elapsed, metres: leg.metres * fraction, kwh: leg.kwh * fraction })
+    remaining -= elapsed
+  }
+  return movement(completed, rackAccess)
+}
+
+export const costComponents = (event: Movement, rates: Rates) => ({
+  electricity: event.kwh * rates.electricity,
+  equipment: event.metres / 1000 * rates.equipment,
+  time: event.seconds / 3600 * rates.time,
+})
+
+export function cost(event: Movement, rates: Rates) {
+  const { electricity, equipment, time } = costComponents(event, rates)
+  return electricity + equipment + time
+}

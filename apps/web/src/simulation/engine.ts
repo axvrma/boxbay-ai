@@ -62,11 +62,14 @@ export const occupied = (facility: Facility) => new Map(facility.inventory.map((
 export const craneOnline = (rack: Rack, context: Operating) =>
   context.cranes > (rack === (context.id === 'reduced' ? 'A' : 'B') ? 1 : 0)
 
+export const placementWeightLimit = (size: Cargo['size'], slot: Slot) =>
+  Math.min(slot.maxKg, size === 20 ? 28_000 : 36_000)
+
 export function restriction(cargo: Cargo, slot: Slot, context: Operating) {
   if (slot.blocked) return 'Restricted cell'
   if (!craneOnline(slot.rack, context)) return 'Rack crane unavailable'
   if (!slot.sizes.includes(cargo.size)) return 'Container size'
-  if (cargo.kg > slot.maxKg || cargo.kg > (cargo.size === 20 ? 28_000 : 36_000)) return 'Weight limit'
+  if (cargo.kg > placementWeightLimit(cargo.size, slot)) return 'Weight limit'
   if (cargo.kind === 'reefer' && !slot.reefer) return 'Reefer power required'
   if (slot.hazard !== (cargo.kind === 'hazard')) return 'Hazardous segregation'
   if (slot.reserved && cargo.priority < 2) return 'Reserved for urgent cargo'

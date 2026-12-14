@@ -1,9 +1,9 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Box, CalendarDays, ChevronDown, CircleHelp, Clock3, Factory, Gauge, Info,
-  Maximize, Minimize, RotateCcw, Settings2, Sparkles, Zap } from 'lucide-react'
+  Maximize, Minimize, RotateCcw, Settings2, Sparkles, X, Zap } from 'lucide-react'
 import { useStore } from 'zustand'
-import { dubaiDate, formatDubai } from '../intelligence/inference'
+import { category, DAY, dubaiDate, dwellCutoffs, formatDubai } from '../intelligence/inference'
 import type { Bundle, Prediction } from '../intelligence/inference'
 import { changeConditions, conditions, evaluate, incomingCargo, initialize, makePickup, nextCompatiblePickup,
   occupied, partialPickup, partialPlacement, placementRestriction, placementWeights, projectedRetrieval, setSlotRestriction } from '../simulation/engine'
@@ -346,6 +346,36 @@ function Impact({ state }: { state: State }) {
   </section>
 }
 
+const dwellColors = {
+  Fast: { color: 'Blue', range: `Under ${dwellCutoffs.fast} days` },
+  Medium: { color: 'Yellow', range: `${dwellCutoffs.fast} to under ${dwellCutoffs.long} days` },
+  Long: { color: 'Red', range: `${dwellCutoffs.long} days or more` },
+}
+
+function StoredContainerDetails({ item, slot, vendor, clock, close }: {
+  item: Stored; slot: Slot; vendor: string; clock: number; close: () => void
+}) {
+  const band = category(item.days)
+  const { color, range } = dwellColors[band]
+  return <section className="container-inspection" aria-label="Selected container details">
+    <div className="inspection-heading">
+      <div><h2>{item.cargo.id}</h2><p>{slotLabel(slot)}{slot.blocked && ' · Restricted'}</p></div>
+      <button type="button" className="icon-button" aria-label="Close container details" onClick={close}><X size={14}/></button>
+    </div>
+    <dl className="inspection-fields">
+      <div className="inspection-wide"><dt>Vendor</dt><dd>{vendor}</dd></div>
+      <div><dt>Added to storage</dt>
+        <dd><time dateTime={new Date(item.arrived).toISOString()}>{formatDubai(item.arrived)}</time></dd></div>
+      <div><dt>Pickup due</dt>
+        <dd><time dateTime={new Date(item.ready).toISOString()}>{formatDubai(item.ready)}</time></dd></div>
+      <div><dt>Stored so far</dt><dd>{((clock - item.arrived) / DAY).toFixed(1)} days</dd></div>
+      <div><dt>Until pickup due</dt><dd>{item.ready <= clock ? 'Due now' : `${((item.ready - clock) / DAY).toFixed(1)} days`}</dd></div>
+      <div className="inspection-wide"><dt>Predicted dwell</dt><dd>{item.days.toFixed(2)} days</dd>
+        <dd className="inspection-color" data-dwell={band}>{color} · {band} ({range})</dd></div>
+    </dl>
+  </section>
+}
+
 export default function Demo({ data, bundle }: { data: DemoData; bundle: Bundle }) {
   const session = useMemo(() => createSession(initialize(data, bundle)), [data, bundle])
   const { state, history, commit, previous, reset } = useStore(session)
@@ -386,8 +416,6 @@ export default function Demo({ data, bundle }: { data: DemoData; bundle: Bundle 
   const compatiblePickup = blocked ? nextCompatiblePickup(state, data) : undefined
   const picked = state.cells.find((cell) => cell.id === selected)
   const selectedCargo = selected ? cells.get(selected) : undefined
-  const inspection = picked ? [picked.id, selectedCargo?.cargo.id, picked.blocked ? 'Restricted' :
-    selectedCargo ? undefined : 'Available'].filter(Boolean).join(' · ') : 'Select a cell to inspect'
   const due = state.floor.inventory.filter((item) => item.ready <= state.clock)
     .find((item) => makePickup(state.cells, state.floor, item, state.operation))
   const target = animation?.plan.target ?? (state.step === 'predicted' ? choice?.slot : undefined)
@@ -579,7 +607,12 @@ export default function Demo({ data, bundle }: { data: DemoData; bundle: Bundle 
             <span className="long">Long</span><span className={state.override ? "manual-slot" : "recommended"}>{state.override ? "Custom position" : "Recommended"}</span><span className="priority">Priority</span>
             <span className="restricted">Restricted</span></div>
           {animation && handlingPhase && <span className="motion-status" role="status">{handlingLabels[handlingPhase]}</span>}
-          <span className="inspection" data-selected={Boolean(picked)}>{inspection}</span>
+          {picked && selectedCargo ? <StoredContainerDetails item={selectedCargo} slot={picked}
+            vendor={data.receivers[selectedCargo.cargo.receiver]?.name ?? 'Unknown vendor'}
+            clock={state.clock} close={() => setSelected(undefined)}/> :
+            <span className="inspection" data-selected={Boolean(picked)}>
+              {picked ? `${picked.id} · ${picked.blocked ? 'Restricted' : 'Available'}` : 'Select a cell to inspect'}
+            </span>}
         </div>
       </div>
       <aside className="decision-pane hud-card" aria-label="AI decision">

@@ -7,6 +7,7 @@ import type { Policy } from '../simulation/engine'
 import { physics } from '../simulation/physics'
 import { policyNames } from '../simulation/experiment'
 import type { Cargo, DemoData, Operating } from '../simulation/types'
+import PhysicsPlayback from './PhysicsPlayback'
 
 const sections = [
   ['context','Jebel Ali context'],['architecture','Architecture'],['data','Synthetic data'],['model','Model evaluation'],
@@ -105,9 +106,9 @@ export default function Engineering({ data,bundle }: {data:DemoData;bundle:Bundl
   const [sample,setSample]=useState(0)
   const [scenario,setScenario]=useState('normal')
   const [allocationDate,setAllocationDate]=useState(data.defaultDate)
-  const worked=useMemo(() => {
+  const { base, worked }=useMemo(() => {
     const base=initialize(data,bundle,allocationDate)
-    return evaluate(base,data,bundle)
+    return { base, worked: evaluate(base,data,bundle) }
   }, [data,bundle,allocationDate])
   useEffect(()=>{
     const controller = new AbortController()
@@ -121,6 +122,9 @@ export default function Engineering({ data,bundle }: {data:DemoData;bundle:Bundl
       .catch((error:unknown)=>{if(!controller.signal.aborted) setFailure(error instanceof Error?error.message:String(error))})
     return ()=>controller.abort()
   },[])
+  useEffect(() => {
+    if (evidence || failure) document.getElementById(window.location.hash.slice(1))?.scrollIntoView()
+  }, [evidence, failure])
   const model=evidence?.model
   const stats=model?.metrics.dwell
   const samples=evidence?.dataset.sample ?? []
@@ -225,6 +229,8 @@ export default function Engineering({ data,bundle }: {data:DemoData;bundle:Bundl
         <p>This sequence follows the pallet circulation and stacker footage at 2:28–2:50 and 3:22–3:53 in the supplied BOXBAY reference. Dimensions and timing are demonstration assumptions.</p>
       </section>
       <section id="physics"><h2>Physics and cost</h2>
+        {!!worked?.choices.length && <PhysicsPlayback key={allocationDate} state={base}
+          cargo={data.incoming[0]} choices={worked.choices}/>}
         <ul>
           <li>Lift potential is m × {physics.gravity} × height change, divided by 3.6 million to get kWh. Lift efficiency is {physics.liftEfficiency}; lowering recovers a fraction of {physics.regeneration}. Draw is clipped at zero for a movement leg.</li>
           <li>Aisle travel and hoisting can run concurrently. Sideways spreader extension happens at the chosen row. The movement estimate also accounts for auxiliary power and powered idle. Tray draw combines distance and loaded mass. The model serializes equipment in each action.</li>
