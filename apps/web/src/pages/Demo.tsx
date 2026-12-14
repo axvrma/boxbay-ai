@@ -78,6 +78,14 @@ const inputHelp: Partial<Record<string, string>> = {
   Congestion: 'How backed up the terminal is. The model uses it to estimate how yard traffic may affect pickup timing.',
 }
 
+// The exported model lists features in the same order as the inference vector.
+const inputGroups = [
+  { label: 'Vendor', start: 0, end: 3 },
+  { label: 'Shipment', start: 3, end: 10 },
+  { label: 'Calendar', start: 10, end: 15 },
+  { label: 'Terminal conditions', start: 15 },
+]
+
 function positionInputTooltip(tooltip: HTMLElement, trigger: Element) {
   const anchor = trigger.getBoundingClientRect()
   const { offsetWidth, offsetHeight } = tooltip
@@ -155,25 +163,37 @@ function PredictionInputs({ prediction, features, data, vendor }: {
           if (anchor.top < bounds.top || anchor.bottom > bounds.bottom) tip.hidePopover()
           else positionInputTooltip(tip, trigger)
         }}>
-          <table>
-            <thead><tr><th scope="col">Parameter</th><th scope="col">Model value</th></tr></thead>
-            <tbody>
-              {features.map((feature) => {
-                const input = inputs.get(feature)
-                const description = input === undefined ? undefined : inputDescriptions[feature]?.(input, data)
-                const explanation = inputHelp[feature]
-                return <tr key={feature} data-largest-impact={feature === largestImpact?.feature}>
-                  <th scope="row" aria-label={feature}>
-                    <div className="prediction-parameter">
-                      <span>{feature}</span>
-                      {explanation && <InputTooltip feature={feature} explanation={explanation}/>}
-                    </div>
-                  </th>
-                  <td><code>{input ?? '—'}</code>{description && <small>{description}</small>}</td>
-                </tr>
-              })}
-            </tbody>
-          </table>
+          <div className="prediction-input-columns" aria-hidden="true"><span>Parameter</span><span>Model value</span></div>
+          {inputGroups.map(({ label, start, end }) => {
+            const group = features.slice(start, end)
+            return <details key={label} className="prediction-input-group" open>
+              <summary>
+                <ChevronDown size={15} aria-hidden="true"/>
+                <span>{label}</span>
+                <small>{group.length} inputs</small>
+              </summary>
+              <table aria-label={`${label} inputs`}>
+                <colgroup><col/><col/></colgroup>
+                <thead><tr><th scope="col">Parameter</th><th scope="col">Model value</th></tr></thead>
+                <tbody>
+                  {group.map((feature) => {
+                    const input = inputs.get(feature)
+                    const description = input === undefined ? undefined : inputDescriptions[feature]?.(input, data)
+                    const explanation = inputHelp[feature]
+                    return <tr key={feature} data-largest-impact={feature === largestImpact?.feature}>
+                      <th scope="row" aria-label={feature}>
+                        <div className="prediction-parameter">
+                          <span>{feature}</span>
+                          {explanation && <InputTooltip feature={feature} explanation={explanation}/>}
+                        </div>
+                      </th>
+                      <td><code>{input ?? '—'}</code>{description && <small>{description}</small>}</td>
+                    </tr>
+                  })}
+                </tbody>
+              </table>
+            </details>
+          })}
         </div>
       </>}
     </dialog>

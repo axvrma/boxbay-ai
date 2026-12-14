@@ -220,11 +220,25 @@ select option { background: var(--surface); color: var(--text); }
 .prediction-input-impact strong{margin-inline-end:5px}
 .prediction-inputs-scroll{min-height:0;overflow:auto;overscroll-behavior:contain}
 .prediction-inputs-scroll:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
-.prediction-inputs-scroll table{width:100%;border-spacing:0;font-size:.82rem}
+.prediction-input-columns{
+  position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;gap:8px;
+  padding:7px 16px;background:var(--panel);color:var(--muted);font-size:.82rem;font-weight:600;
+}
+.prediction-inputs-scroll .prediction-input-group[open]{padding-bottom:0}
+.prediction-inputs-scroll .prediction-input-group summary{
+  display:flex;align-items:center;gap:7px;width:100%;margin:0;padding:9px 16px;list-style:none;
+  border-bottom:1px solid var(--border);background:var(--blue-tint);color:var(--blue);font-size:.85rem;font-weight:650;
+}
+.prediction-input-group summary::-webkit-details-marker{display:none}
+.prediction-input-group summary:focus-visible{outline-offset:-2px}
+.prediction-input-group:not([open]) summary svg{transform:rotate(-90deg)}
+.prediction-inputs-scroll .prediction-input-group summary small{margin:0 0 0 auto;font-weight:500}
+.prediction-inputs-scroll table{width:100%;border-spacing:0;table-layout:fixed;font-size:.82rem}
+.prediction-inputs-scroll col:first-child{width:58%}
+.prediction-inputs-scroll thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .prediction-inputs-scroll th,.prediction-inputs-scroll td{padding:7px 16px;border-bottom:1px solid var(--border);vertical-align:top}
 .prediction-inputs-scroll th{text-align:start;font-weight:600}
-.prediction-inputs-scroll thead th{position:sticky;top:0;z-index:1;background:var(--panel);color:var(--muted)}
-.prediction-inputs-scroll thead th:last-child,.prediction-inputs-scroll td{text-align:end}
+.prediction-inputs-scroll td{text-align:end}
 .prediction-inputs-scroll code{font-family:var(--mono);color:var(--blue);overflow-wrap:anywhere}
 .prediction-inputs-scroll small{display:block;margin-top:2px;color:var(--muted)}
 .prediction-inputs-scroll tr[data-largest-impact="true"]{background:var(--blue-tint)}
