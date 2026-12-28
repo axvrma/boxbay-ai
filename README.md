@@ -52,3 +52,13 @@ Connect the repository as one Netlify site. The checked-in configuration runs `n
 
 - [Three-minute executive walkthrough](docs/demo/executive-walkthrough.md)
 - [Engineering and reproducibility notes](docs/engineering/system.md)
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE). Copyright 2026 [Abhishek Verma](https://axvrma.com).
+
+You are welcome to use, change and share this code. If you redistribute it or something built from it, keep the license and the attribution in [NOTICE](NOTICE), and state what you changed. Suggested credit:
+
+> Based on [BoxBay AI](https://github.com/axvrma/boxbay-ai) by [Abhishek Verma](https://axvrma.com)
+
+This is an independent simulation. BOXBAY, DP World and Jebel Ali names and marks belong to their owners; the license grants no rights to them.
