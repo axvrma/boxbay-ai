@@ -17,7 +17,7 @@
     X-Frame-Options = "DENY"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' https://*.google-analytics.com https://www.googletagmanager.com data: blob:; connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com; worker-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'"
 
 [[headers]]
   for = "/assets/*"
@@ -38,3 +38,6 @@
   for = "/demo-data/*"
   [headers.values]
     Cache-Control = "public, max-age=900, must-revalidate"
+
+[context.production.environment]
+  VITE_GA_MEASUREMENT_ID = "G-BPM9PSBG1D"

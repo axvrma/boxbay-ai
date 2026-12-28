@@ -1,3 +1,4 @@
+import { startLandingAnalytics } from "../landingAnalytics";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Box, CalendarDays, ChevronDown, CircleHelp, Clock3, Factory, Gauge, Info,
@@ -378,6 +379,9 @@ function StoredContainerDetails({ item, slot, vendor, clock, close }: {
 }
 
 export default function Demo({ data, bundle }: { data: DemoData; bundle: Bundle }) {
+  useEffect(() => {
+    if (import.meta.env.PROD) return startLandingAnalytics(import.meta.env.VITE_GA_MEASUREMENT_ID);
+  }, []);
   const session = useMemo(() => createSession(initialize(data, bundle)), [data, bundle])
   const { state, history, commit, previous, reset } = useStore(session)
   const [busy, setBusy] = useState(false)
