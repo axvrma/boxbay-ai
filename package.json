@@ -2,6 +2,8 @@
   "name": "boxbay-ai",
   "version": "3.0.0",
   "private": true,
+  "license": "Apache-2.0",
+  "author": "Abhishek Verma (https://axvrma.com)",
   "type": "module",
   "engines": {
     "node": ">=22.12"
